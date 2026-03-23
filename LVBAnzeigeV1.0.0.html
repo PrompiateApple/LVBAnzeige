@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>Bahndisplay Profi-Steuerung V4.3 - Full State Save</title>
+    <style>
+        :root { --linie-farbe: #009ee0; --linie-text-farbe: #ffffff; --dunkelblau: #3341bd; --display-height: 245px; --scale: 1; --ln-size: 36px; }
+        body { font-family: 'Arial', sans-serif; background: #1a1a1a; color: white; display: flex; flex-direction: column; align-items: center; padding: 20px; margin: 0; }
+        
+        .display-container { border: calc(2px * var(--scale)) solid black; background: white; overflow: hidden; display: flex; flex-direction: column; height: calc(var(--display-height) * var(--scale)); position: relative; box-sizing: content-box; }
+        .alt { width: calc(300px * var(--scale)); }
+        .neu { width: calc(360px * var(--scale)); } 
+        
+        .fullscreen-active { position: fixed !important; top: 0; left: 0; width: 100vw !important; height: 100vh !important; display: flex; justify-content: center; align-items: center; background: #1a1a1a; z-index: 9999; }
+        .row { display: flex; height: calc(44px * var(--scale)); border-bottom: calc(2px * var(--scale)) solid black; }
+        .left-box { display: flex; justify-content: center; align-items: center; border-right: calc(2px * var(--scale)) solid black; flex-shrink: 0; }
+        .neu .left-box { width: calc(60px * var(--scale)); }
+        .alt .left-box { width: calc(52px * var(--scale)); }
+        
+        .right-box { flex-grow: 1; background-color: var(--dunkelblau); color: white; padding: 0 calc(12px * var(--scale)); display: flex; flex-direction: column; justify-content: center; overflow: hidden; white-space: nowrap; }
+        .bg-linie { background-color: var(--linie-farbe); color: var(--linie-text-farbe); font-weight: bold; }
+        
+        #d-num { font-size: calc(var(--ln-size) * var(--scale)) !important; line-height: 1; font-weight: bold; }
+        .dreieck { width: 0; height: 0; border-left: calc(8px * var(--scale)) solid transparent; border-right: calc(8px * var(--scale)) solid transparent; border-bottom: calc(14px * var(--scale)) solid var(--linie-text-farbe); }
+        
+        .neu #d-ziel, .neu #d-h1 { font-weight: bold; font-size: calc(21px * var(--scale)); }
+        .alt #d-ziel, .alt #d-h1 { font-weight: normal; font-size: calc(19px * var(--scale)); }
+        #d-h2, #d-h3 { font-size: calc(18.5px * var(--scale)) !important; font-weight: normal !important; }
+        
+        .naechste-halt-container { display: flex; flex-grow: 1; background: white; color: black; }
+        .h-box { display: flex; justify-content: center; align-items: flex-start; padding-top: calc(10px * var(--scale)); border-right: calc(2px * var(--scale)) solid black; }
+        .naechste-content { flex-grow: 1; display: flex; flex-direction: column; padding: calc(6px * var(--scale)) calc(12px * var(--scale)); overflow: hidden; }
+        .h-symbol { background-color: #ffff00; border: calc(2px * var(--scale)) solid #00aa00; border-radius: 50%; color: #00aa00; display: flex; align-items: center; justify-content: center; font-weight: 900; width: calc(20px * var(--scale)); height: calc(20px * var(--scale)); font-size: calc(13px * var(--scale)); }
+        
+        .u-container { display: flex; gap: calc(5px * var(--scale)); margin-top: calc(6px * var(--scale)); flex-wrap: wrap; }
+        .u-shape { display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: calc(11px * var(--scale)); padding: 0 4px; }
+        .shape-pille { border-radius: calc(10px * var(--scale)); min-width: calc(22px * var(--scale)); height: calc(18px * var(--scale)); }
+        .shape-quadrat { width: calc(18px * var(--scale)); height: calc(18px * var(--scale)); }
+        .shape-rechteck { min-width: calc(30px * var(--scale)); height: calc(18px * var(--scale)); }
+        .shape-kreis { width: calc(20px * var(--scale)); height: calc(20px * var(--scale)); border-radius: 50%; }
+        .shape-hexagon { width: calc(22px * var(--scale)); height: calc(18px * var(--scale)); clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%); }
+
+        .panel { display: flex; gap: 10px; margin-top: 20px; background: #222; padding: 10px; border-radius: 8px; width: 98vw; border: 1px solid #444; }
+        .col { flex: 1; display: flex; flex-direction: column; gap: 5px; font-size: 11px; }
+        input, textarea, select { background: #111; color: #eee; border: 1px solid #555; padding: 3px; border-radius: 3px; font-size: 10px; }
+        .btn { padding: 6px; cursor: pointer; border: none; border-radius: 4px; font-weight: bold; color: white; }
+        
+        #fs-controls { position: fixed; right: 20px; top: 50%; transform: translateY(-50%); display: none; flex-direction: column; gap: 15px; z-index: 10000; background: rgba(0,0,0,0.6); padding: 15px; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="display-wrapper">
+        <div id="display" class="display-container neu">
+            <div class="row"><div id="d-num" class="left-box bg-linie">14</div><div id="d-ziel" class="right-box">Ziel</div></div>
+            <div id="d-h3-row" class="row"><div class="left-box bg-linie"><div class="dreieck"></div></div><div id="d-h3" class="right-box"></div></div>
+            <div id="d-h2-row" class="row"><div class="left-box bg-linie"><div class="dreieck"></div></div><div id="d-h2" class="right-box"></div></div>
+            <div class="naechste-halt-container"><div class="left-box h-box"><div class="h-symbol">H</div></div><div class="naechste-content"><div id="d-h1">Haltestelle</div><div id="d-umstieg" class="u-container"></div></div></div>
+        </div>
+    </div>
+
+    <div id="fs-controls">
+        <button class="btn" style="background:green" onclick="shiftStops()">Nächster Halt →</button>
+        <button class="btn" style="background:#444" onclick="toggleSize()">Modul Alt/Neu</button>
+        <button class="btn" style="background:red" onclick="exitFS()">Vollbild Beenden</button>
+    </div>
+
+    <div class="panel">
+        <div class="col">
+            <strong>1. Route & Datei</strong>
+            <textarea id="in-stops" rows="4" oninput="resetFahrt()">Leipzig Hbf.&#10;Goerdelerring&#10;Westplatz</textarea>
+            <button class="btn" style="background:#28a745" onclick="shiftStops()">Nächster Halt →</button>
+            <button class="btn" style="background:#666" onclick="resetFahrt()">🔄 Fahrt Reset</button>
+            <button class="btn" style="background:#007bff" onclick="saveData()">💾 Alles Speichern</button>
+            <button class="btn" style="background:#fd7e14" onclick="document.getElementById('fIn').click()">📂 Alles Laden</button>
+            <input type="file" id="fIn" style="display:none" onchange="loadData(event)">
+            <button class="btn" style="background:#6f42c1" onclick="enterFS()">📺 Vollbild</button>
+        </div>
+        <div class="col">
+            <strong>2. Modus & Wechsel</strong>
+            <select id="sel-intro">
+                <option value="Nächste Haltestelle: ">Nächste Haltestelle</option>
+                <option value="Nächster Halt: ">Nächster Halt</option>
+                <option value="Nächste Station: ">Nächste Station</option>
+            </select>
+            <div style="background:#333; padding:4px; border-radius:4px; margin-top:2px">
+                W1: <select id="c1-stop" onchange="update()"></select>
+                <div style="display:flex; gap:2px; margin-top:2px">
+                    <input type="text" id="c1-num" placeholder="Nr" style="width:25px" oninput="update()"><input type="text" id="c1-ziel" placeholder="Ziel" style="width:50px" oninput="update()">
+                    <input type="color" id="c1-bg" value="#ff0000" oninput="update()"><input type="color" id="c1-txt" value="#ffffff" oninput="update()">
+                </div>
+            </div>
+            <div style="background:#333; padding:4px; border-radius:4px; margin-top:2px">
+                W2: <select id="c2-stop" onchange="update()"></select>
+                <div style="display:flex; gap:2px; margin-top:2px">
+                    <input type="text" id="c2-num" placeholder="Nr" style="width:25px" oninput="update()"><input type="text" id="c2-ziel" placeholder="Ziel" style="width:50px" oninput="update()">
+                    <input type="color" id="c2-bg" value="#ffff00" oninput="update()"><input type="color" id="c2-txt" value="#000000" oninput="update()">
+                </div>
+            </div>
+        </div>
+        <div class="col">
+            <strong>3. Haltestellen-Editor</strong>
+            <button class="btn" style="background:#444" onclick="toggleSize()">Modul Alt/Neu</button>
+            <div id="stop-editor" style="max-height:220px; overflow-y:auto; background:#111; padding:5px; border:1px solid #444"></div>
+        </div>
+    </div>
+
+<script>
+    let stopConfigs = {}; let route = []; let curIdx = 0; let stage = 0; let chromeVoice = null;
+
+    function loadVoices() {
+        chromeVoice = window.speechSynthesis.getVoices().find(v => v.name.includes('Google') && v.lang.startsWith('de')) || window.speechSynthesis.getVoices().find(v => v.lang.startsWith('de'));
+    }
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+
+    function cleanText(t) { 
+        return t.replace(/Hbf/g, "Hauptbahnhof").replace(/Bf/g, "Bahnhof").replace(/Pl/.g, "Platz")
+                .replace(/Str/g, "Straße").replace(/Wg/g, "Weg").replace(/Krh/g, "Krankenhaus")
+                .replace(/Univ/g, "Universität").replace(/\bd\b/g, "der").replace(/\bu\b/g, "und")
+                .replace(/S-Bf/g, "S-Bahnhof").replace(/U-Bf/g, "U-Bahnhof");
+    }
+
+    function playAnsage(h1, isLast, isIntroRequest) {
+        window.speechSynthesis.cancel();
+        let config = stopConfigs[h1] || { lines: [], custom: "" };
+        let text = "";
+        if (isIntroRequest) {
+            text = "Linie " + document.getElementById('in-num').value + " nach " + document.getElementById('in-ziel').value;
+        } else {
+            text = document.getElementById('sel-intro').value + (config.custom?.trim() ? config.custom : h1);
+            const i1 = route.indexOf(document.getElementById('c1-stop').value);
+            const i2 = route.indexOf(document.getElementById('c2-stop').value);
+            if (i2 !== -1 && curIdx === i2) text += `. Diese Linie fährt weiter als ${document.getElementById('c2-num').value} nach ${document.getElementById('c2-ziel').value}`;
+            else if (i1 !== -1 && curIdx === i1) text += `. Diese Linie fährt weiter als ${document.getElementById('c1-num').value} nach ${document.getElementById('c1-ziel').value}`;
+            if (config.lines.length > 0) text += ". Übergang zu " + config.lines.map(l => l.line).join(", ");
+            if (isLast) text += ". Endstation. Bitte alle aussteigen.";
+        }
+        const msg = new SpeechSynthesisUtterance(cleanText(text));
+        if(chromeVoice) msg.voice = chromeVoice;
+        msg.rate = 0.9;
+        window.speechSynthesis.speak(msg);
+    }
+
+    function resetFahrt() {
+        route = document.getElementById('in-stops').value.split('\n').filter(l => l.trim());
+        curIdx = 0; stage = 0; rebuildEditor(); update();
+    }
+
+    function rebuildEditor() {
+        const s1 = document.getElementById('c1-stop'), s2 = document.getElementById('c2-stop');
+        const v1 = s1.value, v2 = s2.value;
+        s1.innerHTML = s2.innerHTML = '<option value="">Kein Wechsel</option>';
+        const editor = document.getElementById('stop-editor'); editor.innerHTML = "";
+        route.forEach(name => {
+            if (!stopConfigs[name]) stopConfigs[name] = { lines: [], custom: "" };
+            s1.innerHTML += `<option value="${name}">${name}</option>`;
+            s2.innerHTML += `<option value="${name}">${name}</option>`;
+            const div = document.createElement('div');
+            div.style.borderBottom = "1px solid #444"; div.style.padding = "5px 0";
+            div.innerHTML = `<div style="color:cyan; font-weight:bold">${name}</div>
+                <input type="text" placeholder="Spezielle Ansage..." style="width:95%" value="${stopConfigs[name].custom}" oninput="stopConfigs['${name}'].custom=this.value">
+                <div id="lines-${name.replace(/\s/g,'_')}"></div>
+                <button class="btn" style="background:#28a745; font-size:9px" onclick="addL('${name}')">+ Umstieg</button>`;
+            editor.appendChild(div); renderLines(name);
+        });
+        s1.value = v1; s2.value = v2;
+    }
+
+    function addL(name) { stopConfigs[name].lines.push({ line:"S 1", bg:"#cc0000", txt:"#ffffff", shape:"shape-pille" }); renderLines(name); update(); }
+
+    function renderLines(name) {
+        const container = document.getElementById(`lines-${name.replace(/\s/g,'_')}`);
+        container.innerHTML = stopConfigs[name].lines.map((l, i) => `
+            <div style="display:flex; gap:2px; margin:2px 0; background:#222; padding:2px">
+                <input type="text" value="${l.line}" style="width:25px" oninput="stopConfigs['${name}'].lines[${i}].line=this.value; update()">
+                <input type="color" value="${l.bg}" oninput="stopConfigs['${name}'].lines[${i}].bg=this.value; update()">
+                <select onchange="stopConfigs['${name}'].lines[${i}].shape=this.value; update()">
+                    <option value="shape-pille" ${l.shape=='shape-pille'?'selected':''}>Pille</option>
+                    <option value="shape-quadrat" ${l.shape=='shape-quadrat'?'selected':''}>1:1</option>
+                    <option value="shape-rechteck" ${l.shape=='shape-rechteck'?'selected':''}>Rechteck</option>
+                    <option value="shape-kreis" ${l.shape=='shape-kreis'?'selected':''}>Kreis</option>
+                    <option value="shape-hexagon" ${l.shape=='shape-hexagon'?'selected':''}>Sechseck</option>
+                </select>
+                <button onclick="stopConfigs[ '${name}'].lines.splice(${i},1); renderLines('${name}'); update()" style="background:red">X</button>
+            </div>`).join('');
+    }
+
+    function update(triggerAnsage = false, isIntro = false) {
+        const h1 = route[curIdx], isLast = (curIdx === route.length - 1);
+        let n = document.getElementById('in-num').value, z = document.getElementById('in-ziel').value;
+        let b = document.getElementById('in-col').value, t = document.getElementById('in-txt').value;
+        
+        const i1 = route.indexOf(document.getElementById('c1-stop').value), i2 = route.indexOf(document.getElementById('c2-stop').value);
+        if (i1 !== -1 && curIdx >= i1) { n = document.getElementById('c1-num').value || n; z = document.getElementById('c1-ziel').value || z; b = document.getElementById('c1-bg').value; t = document.getElementById('c1-txt').value; }
+        if (i2 !== -1 && curIdx >= i2) { n = document.getElementById('c2-num').value || n; z = document.getElementById('c2-ziel').value || z; b = document.getElementById('c2-bg').value; t = document.getElementById('c2-txt').value; }
+
+        document.documentElement.style.setProperty('--linie-farbe', b);
+        document.documentElement.style.setProperty('--linie-text-farbe', t);
+        document.documentElement.style.setProperty('--ln-size', document.getElementById('in-num-size').value);
+
+        document.getElementById('d-num').innerText = n;
+        document.getElementById('d-ziel').innerText = isLast ? "Nicht einsteigen" : z;
+        document.getElementById('d-h1').innerText = h1;
+        document.getElementById('d-h2').innerText = route[curIdx+1] || "";
+        document.getElementById('d-h3').innerText = route[curIdx+2] || "";
+        document.getElementById('d-h2-row').style.display = route[curIdx+1] ? 'flex' : 'none';
+        document.getElementById('d-h3-row').style.display = route[curIdx+2] ? 'flex' : 'none';
+        document.getElementById('d-umstieg').innerHTML = (stopConfigs[h1]?.lines || []).map(l => `<div class="u-shape ${l.shape}" style="background:${l.bg}; color:${l.txt}">${l.line}</div>`).join('');
+        if (triggerAnsage) playAnsage(h1, isLast, isIntro);
+    }
+
+    function shiftStops() {
+        if (stage === 0) { stage = 1; update(true, true); } 
+        else if (stage === 1) { stage = 2; update(true, false); } 
+        else if (curIdx < route.length - 1) { curIdx++; update(true, false); } 
+    }
+
+    function enterFS() { document.getElementById('display-wrapper').classList.add('fullscreen-active'); document.getElementById('fs-controls').style.display='flex'; document.documentElement.style.setProperty('--scale', (window.innerHeight / 245) * 0.95); }
+    function exitFS() { document.getElementById('display-wrapper').classList.remove('fullscreen-active'); document.getElementById('fs-controls').style.display='none'; document.documentElement.style.setProperty('--scale', '1'); }
+    
+    function toggleSize() { 
+        const d = document.getElementById('display'); const sizeInput = document.getElementById('in-num-size');
+        let currentSize = parseInt(sizeInput.value);
+        if (d.classList.contains('neu')) { d.classList.remove('neu'); d.classList.add('alt'); sizeInput.value = (currentSize - 8) + "px"; } 
+        else { d.classList.remove('alt'); d.classList.add('neu'); sizeInput.value = (currentSize + 8) + "px"; }
+        update();
+    }
+
+    // VOLLSTÄNDIGE SPEICHERFUNKTION
+    function saveData() {
+        const fullState = {
+            main: {
+                stops: document.getElementById('in-stops').value,
+                num: document.getElementById('in-num').value,
+                ziel: document.getElementById('in-ziel').value,
+                numSize: document.getElementById('in-num-size').value,
+                col: document.getElementById('in-col').value,
+                txt: document.getElementById('in-txt').value,
+                intro: document.getElementById('sel-intro').value,
+                displayMode: document.getElementById('display').classList.contains('neu') ? 'neu' : 'alt'
+            },
+            w1: {
+                stop: document.getElementById('c1-stop').value,
+                num: document.getElementById('c1-num').value,
+                ziel: document.getElementById('c1-ziel').value,
+                bg: document.getElementById('c1-bg').value,
+                txt: document.getElementById('c1-txt').value
+            },
+            w2: {
+                stop: document.getElementById('c2-stop').value,
+                num: document.getElementById('c2-num').value,
+                ziel: document.getElementById('c2-ziel').value,
+                bg: document.getElementById('c2-bg').value,
+                txt: document.getElementById('c2-txt').value
+            },
+            configs: stopConfigs
+        };
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(fullState, null, 2)], {type:'application/json'}));
+        a.download = "Bahndisplay_Komplett-Setup.json";
+        a.click();
+    }
+
+    // VOLLSTÄNDIGE LADEFUNKTION
+    function loadData(e) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const d = JSON.parse(ev.target.result);
+            
+            // Hauptdaten
+            document.getElementById('in-stops').value = d.main.stops;
+            document.getElementById('in-num').value = d.main.num;
+            document.getElementById('in-ziel').value = d.main.ziel;
+            document.getElementById('in-num-size').value = d.main.numSize;
+            document.getElementById('in-col').value = d.main.col;
+            document.getElementById('in-txt').value = d.main.txt;
+            document.getElementById('sel-intro').value = d.main.intro;
+            
+            const disp = document.getElementById('display');
+            if(d.main.displayMode === 'alt') { disp.classList.add('alt'); disp.classList.remove('neu'); }
+            else { disp.classList.add('neu'); disp.classList.remove('alt'); }
+
+            // Wechsel 1
+            document.getElementById('c1-num').value = d.w1.num;
+            document.getElementById('c1-ziel').value = d.w1.ziel;
+            document.getElementById('c1-bg').value = d.w1.bg;
+            document.getElementById('c1-txt').value = d.w1.txt;
+
+            // Wechsel 2
+            document.getElementById('c2-num').value = d.w2.num;
+            document.getElementById('c2-ziel').value = d.w2.ziel;
+            document.getElementById('c2-bg').value = d.w2.bg;
+            document.getElementById('c2-txt').value = d.w2.txt;
+
+            // Haltestellen & Umstiege
+            stopConfigs = d.configs;
+            
+            resetFahrt(); // Baut Editor neu auf und setzt Dropdowns
+            
+            // Erst NACH resetFahrt die Dropdowns setzen
+            document.getElementById('c1-stop').value = d.w1.stop;
+            document.getElementById('c2-stop').value = d.w2.stop;
+            update();
+        };
+        reader.readAsText(e.target.files[0]);
+    }
+    resetFahrt();
+</script>
+
+<div style="margin-top:15px; background:#333; padding:10px; border-radius:5px; font-size:10px; display:flex; gap:10px">
+    Linie: <input type="text" id="in-num" value="14" style="width:25px" oninput="update()">
+    Ziel: <input type="text" id="in-ziel" value="Plagwitz" style="width:80px" oninput="update()">
+    Nr-Größe: <input type="text" id="in-num-size" value="36px" style="width:35px" oninput="update()">
+    Farben: <input type="color" id="in-col" value="#009ee0" oninput="update()"> <input type="color" id="in-txt" value="#ffffff" oninput="update()">
+</div>
+</body>
+</html>
